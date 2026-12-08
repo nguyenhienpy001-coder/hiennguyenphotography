@@ -1,0 +1,373 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "./lib/supabase";
+import "./PortfolioVutoka.css";
+
+// HN Photography — Vu Toka inspired portfolio, V1.
+// This component only reads from existing tables: albums and album_images.
+// No schema changes, new packages, routes or Admin changes are required.
+
+const CONTACT = {
+  phone: "0972708097", // Retained from the original Portfolio.jsx
+  zalo: "https://zalo.me/0972708097",
+};
+
+const DEFAULT_CATEGORIES = [
+  "Beauty",
+  "Portrait",
+  "Concept",
+  "Áo Dài",
+  "Pre-Wedding",
+  "Event",
+];
+
+function normalizeText(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .trim();
+}
+
+function categoryLabel(value) {
+  const key = normalizeText(value);
+  if (!key) return "Khác";
+  if (key.includes("beauty")) return "Beauty";
+  if (key.includes("portrait") || key.includes("chan dung")) return "Portrait";
+  if (key.includes("concept")) return "Concept";
+  if (key.includes("ao dai")) return "Áo Dài";
+  if (key.includes("wedding") || key.includes("couple") || key.includes("cuoi")) return "Pre-Wedding";
+  if (key.includes("event") || key.includes("su kien") || key.includes("tiec")) return "Event";
+  return String(value).trim();
+}
+
+function displayPrice(album) {
+  // Price values are OPTIONAL. Do not invent a price if the database lacks one.
+  const raw = album?.display_price ?? album?.price ?? null;
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return new Intl.NumberFormat("vi-VN").format(raw) + "đ";
+  }
+  const trimmed = String(raw).trim();
+  return trimmed || null;
+}
+
+function AlbumCard({ album, onOpen, index }) {
+  return (
+    <button
+      type="button"
+      className="hnv-card"
+      onClick={() => onOpen(album)}
+      aria-label={`Mở album ${album.title}`}
+    >
+      <div className="hnv-card-photo">
+        {album.cover_url ? (
+          <img src={album.cover_url} alt={album.title || "Ảnh portfolio"} loading="lazy" />
+        ) : (
+          <div className="hnv-card-empty">HIEN NGUYEN<br />PHOTOGRAPHY</div>
+        )}
+        {album.is_featured && <span className="hnv-hot">HOT</span>}
+        <span className="hnv-card-overlay">XEM BỘ ẢNH <span aria-hidden="true">↗</span></span>
+      </div>
+      <div className="hnv-card-info">
+        <div className="hnv-card-copy">
+          <span className="hnv-card-category">{album.category_name}</span>
+          <h3>{album.title}</h3>
+        </div>
+        <span className="hnv-card-index">{displayPrice(album) || String(index + 1).padStart(2, "0")}</span>
+      </div>
+    </button>
+  );
+}
+
+export default function Portfolio() {
+  const [albums, setAlbums] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState("");
+  const [category, setCategory] = useState("Tất cả");
+  const [page, setPage] = useState(1);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [selectedAlbum, setSelectedAlbum] = useState(null);
+  const [albumImages, setAlbumImages] = useState([]);
+  const [imagesLoading, setImagesLoading] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const [previewIndex, setPreviewIndex] = useState(null);
+  const touchStartX = useRef(null);
+  const requestSeq = useRef(0);
+  const PAGE_SIZE = 9;
+
+  useEffect(() => {
+    let active = true;
+    async function loadAlbums() {
+      try {
+        const { data, error } = await supabase
+          .from("albums")
+          .select("*")
+          .eq("is_published", true)
+          .order("display_order", { ascending: true })
+          .order("created_at", { ascending: false });
+        if (error) throw error;
+        if (!active) return;
+        setAlbums((data || []).map((item) => ({
+          ...item,
+          category_name: categoryLabel(item.category),
+        })));
+      } catch (error) {
+        if (active) {
+          setFetchError(error.message || "Không thể tải dữ liệu album.");
+          console.error("Lỗi tải album:", error);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadAlbums();
+    return () => { active = false; };
+  }, []);
+
+  const categories = useMemo(() => {
+    const real = [...new Set(albums.map((album) => album.category_name))];
+    return ["Tất cả", ...DEFAULT_CATEGORIES, ...real.filter((name) => !DEFAULT_CATEGORIES.includes(name))];
+  }, [albums]);
+
+  const featured = useMemo(() => albums.filter((album) => album.is_featured), [albums]);
+  const filtered = useMemo(
+    () => category === "Tất cả" ? albums : albums.filter((album) => album.category_name === category),
+    [albums, category]
+  );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const heroImage = featured[0]?.cover_url || albums[0]?.cover_url;
+
+  function selectCategory(next) {
+    setCategory(next);
+    setPage(1);
+    setMobileMenuOpen(false);
+    document.getElementById("hnv-works")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function openAlbum(album) {
+    const currentRequest = ++requestSeq.current;
+    setSelectedAlbum(album);
+    setAlbumImages([]);
+    setImageError("");
+    setPreviewIndex(null);
+    setImagesLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("album_images")
+        .select("*")
+        .eq("album_id", album.id)
+        .order("display_order", { ascending: true })
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      if (currentRequest === requestSeq.current) setAlbumImages(data || []);
+    } catch (error) {
+      if (currentRequest === requestSeq.current) {
+        setImageError(error.message || "Không tải được ảnh trong album.");
+        console.error("Lỗi tải ảnh:", error);
+      }
+    } finally {
+      if (currentRequest === requestSeq.current) setImagesLoading(false);
+    }
+  }
+
+  function closeAlbum() {
+    requestSeq.current += 1;
+    setPreviewIndex(null);
+    setSelectedAlbum(null);
+    setAlbumImages([]);
+    setImageError("");
+    setImagesLoading(false);
+  }
+
+  function previousImage() {
+    if (!albumImages.length) return;
+    setPreviewIndex((index) => ((index ?? 0) - 1 + albumImages.length) % albumImages.length);
+  }
+  function nextImage() {
+    if (!albumImages.length) return;
+    setPreviewIndex((index) => ((index ?? 0) + 1) % albumImages.length);
+  }
+
+  useEffect(() => {
+    if (!selectedAlbum) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = originalOverflow; };
+  }, [selectedAlbum]);
+
+  useEffect(() => {
+    if (!selectedAlbum) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        if (previewIndex !== null) setPreviewIndex(null);
+        else closeAlbum();
+      } else if (previewIndex !== null && event.key === "ArrowLeft") {
+        event.preventDefault();
+        previousImage();
+      } else if (previewIndex !== null && event.key === "ArrowRight") {
+        event.preventDefault();
+        nextImage();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedAlbum, previewIndex, albumImages.length]);
+
+  return (
+    <div className="hnv-site">
+      <div className="hnv-topline">CHÂN DUNG · BEAUTY · CONCEPT · ÁO DÀI · SỰ KIỆN</div>
+      <header className="hnv-header">
+        <a className="hnv-brand" href="/" aria-label="HIEN NGUYEN PHOTOGRAPHY — Trang chủ">
+          <span className="hnv-monogram">HN</span>
+          <span className="hnv-brand-text"><strong>HIEN NGUYEN</strong><small>PHOTOGRAPHY</small></span>
+        </a>
+        <button
+          className="hnv-menu-button"
+          aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
+          aria-expanded={mobileMenuOpen}
+          type="button"
+          onClick={() => setMobileMenuOpen((value) => !value)}
+        >
+          {mobileMenuOpen ? "✕" : "☰"}
+        </button>
+        <nav className={`hnv-nav ${mobileMenuOpen ? "is-open" : ""}`} aria-label="Menu chính">
+          <button type="button" onClick={() => selectCategory("Tất cả")}>PORTFOLIO</button>
+          {DEFAULT_CATEGORIES.map((name) => (
+            <button key={name} type="button" onClick={() => selectCategory(name)}>{name.toUpperCase()}</button>
+          ))}
+          <a href="#hnv-contact" onClick={() => setMobileMenuOpen(false)}>LIÊN HỆ</a>
+        </nav>
+      </header>
+
+      <section className="hnv-hero" style={heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(18,16,16,.82), rgba(18,16,16,.15)), url("${String(heroImage).replace(/"/g, "%22")}")` } : undefined}>
+        <div className="hnv-hero-content">
+          <span className="hnv-kicker">THE ART OF PORTRAITURE</span>
+          <h1>HIEN NGUYEN<br /><em>PHOTOGRAPHY</em></h1>
+          <p>Mỗi bộ ảnh là một câu chuyện. Khám phá những khoảnh khắc được kể bằng ánh sáng và cảm xúc.</p>
+          <a href="#hnv-works" className="hnv-hero-button">KHÁM PHÁ PORTFOLIO <span aria-hidden="true">↗</span></a>
+        </div>
+        <span className="hnv-hero-caption">SELECTED PHOTOGRAPHY COLLECTION</span>
+      </section>
+
+      {featured.length > 0 && (
+        <section className="hnv-section hnv-trending" aria-label="Album nổi bật">
+          <div className="hnv-section-heading">
+            <div><span className="hnv-kicker hnv-dark-kicker">EDITOR'S SELECTION</span><h2>Top Trending</h2><p>Những bộ ảnh nổi bật của HIEN NGUYEN PHOTOGRAPHY</p></div>
+            <button type="button" className="hnv-all-link" onClick={() => selectCategory("Tất cả")}>XEM TẤT CẢ <span aria-hidden="true">↗</span></button>
+          </div>
+          <div className="hnv-grid hnv-trending-grid">
+            {featured.slice(0, 3).map((album, index) => (
+              <AlbumCard key={album.id} album={album} index={index} onOpen={openAlbum} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <main id="hnv-works" className="hnv-section hnv-works">
+        <div className="hnv-section-heading">
+          <div><span className="hnv-kicker hnv-dark-kicker">OUR COLLECTIONS</span><h2>Portfolio</h2><p>Khám phá các bộ ảnh theo từng phong cách</p></div>
+          <span className="hnv-count">{String(filtered.length).padStart(2, "0")} ALBUMS</span>
+        </div>
+        <div className="hnv-filters" aria-label="Lọc album theo thể loại">
+          {categories.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={category === name ? "is-active" : ""}
+              aria-pressed={category === name}
+              onClick={() => selectCategory(name)}
+            >{name}</button>
+          ))}
+        </div>
+
+        {loading ? (
+          <p className="hnv-empty" role="status">Đang tải danh sách album...</p>
+        ) : fetchError ? (
+          <p className="hnv-empty" role="alert">Không thể tải album: {fetchError}</p>
+        ) : visible.length === 0 ? (
+          <p className="hnv-empty">Chưa có album được xuất bản trong danh mục này.</p>
+        ) : (
+          <div className="hnv-grid">
+            {visible.map((album, index) => (
+              <AlbumCard key={album.id} album={album} index={(page - 1) * PAGE_SIZE + index} onOpen={openAlbum} />
+            ))}
+          </div>
+        )}
+        {totalPages > 1 && !fetchError && (
+          <nav className="hnv-pagination" aria-label="Phân trang album">
+            <button disabled={page === 1} onClick={() => { setPage((v) => v - 1); document.getElementById("hnv-works")?.scrollIntoView(); }}>‹</button>
+            {Array.from({ length: totalPages }, (_, index) => (
+              <button key={index} className={page === index + 1 ? "is-active" : ""} aria-current={page === index + 1 ? "page" : undefined} onClick={() => { setPage(index + 1); document.getElementById("hnv-works")?.scrollIntoView(); }}>{index + 1}</button>
+            ))}
+            <button disabled={page === totalPages} onClick={() => { setPage((v) => v + 1); document.getElementById("hnv-works")?.scrollIntoView(); }}>›</button>
+          </nav>
+        )}
+      </main>
+
+      <section className="hnv-about" id="hnv-about">
+        <span className="hnv-kicker">BEHIND THE LENS</span>
+        <h2>Photography is the art<br />of remembering.</h2>
+        <p>HIEN NGUYEN PHOTOGRAPHY — lưu giữ vẻ đẹp, cảm xúc và những câu chuyện qua từng khung hình.</p>
+      </section>
+
+      <footer className="hnv-footer" id="hnv-contact">
+        <div className="hnv-footer-main">
+          <div><strong>HIEN NGUYEN<br />PHOTOGRAPHY</strong><p>Let’s create something beautiful.</p></div>
+          <div className="hnv-footer-contact"><span>LIÊN HỆ & ĐẶT LỊCH</span><a href={`tel:${CONTACT.phone}`}>{CONTACT.phone}</a><a href={CONTACT.zalo} target="_blank" rel="noopener noreferrer">NHẮN ZALO ↗</a></div>
+        </div>
+        <div className="hnv-footer-bottom"><span>© {new Date().getFullYear()} HIEN NGUYEN PHOTOGRAPHY</span><a href="/admin">QUẢN TRỊ</a></div>
+      </footer>
+
+      {selectedAlbum && (
+        <div className="hnv-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeAlbum(); }}>
+          <section className="hnv-album-modal" role="dialog" aria-modal="true" aria-label={`Bộ ảnh ${selectedAlbum.title}`}>
+            <div className="hnv-modal-header">
+              <div><span className="hnv-kicker hnv-dark-kicker">{selectedAlbum.category_name}</span><h2>{selectedAlbum.title}</h2>{selectedAlbum.description && <p>{selectedAlbum.description}</p>}</div>
+              <button type="button" className="hnv-close" onClick={closeAlbum} aria-label="Đóng album">✕</button>
+            </div>
+            {imagesLoading ? (
+              <p className="hnv-empty">Đang tải bộ ảnh...</p>
+            ) : imageError ? (
+              <p className="hnv-empty" role="alert">Không thể tải ảnh: {imageError}</p>
+            ) : albumImages.length === 0 ? (
+              <p className="hnv-empty">Album này hiện chưa có ảnh.</p>
+            ) : (
+              <div className="hnv-album-grid">
+                {albumImages.map((photo, index) => (
+                  <button type="button" key={photo.id} className="hnv-album-photo" onClick={() => setPreviewIndex(index)} aria-label={`Phóng to ảnh số ${index + 1}`}>
+                    <img src={photo.image_url} alt={`${selectedAlbum.title} — ${index + 1}`} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {selectedAlbum && previewIndex !== null && albumImages[previewIndex] && (
+        <div className="hnv-lightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={() => setPreviewIndex(null)}>
+          <button className="hnv-lightbox-close" type="button" aria-label="Đóng ảnh" onClick={(event) => { event.stopPropagation(); setPreviewIndex(null); }}>✕</button>
+          <button className="hnv-lightbox-prev" type="button" aria-label="Ảnh trước" onClick={(event) => { event.stopPropagation(); previousImage(); }}>‹</button>
+          <img
+            src={albumImages[previewIndex].image_url}
+            alt={`${selectedAlbum.title} — ảnh ${previewIndex + 1}`}
+            onClick={(event) => event.stopPropagation()}
+            onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }}
+            onTouchEnd={(event) => {
+              if (touchStartX.current === null) return;
+              const distance = (event.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+              if (distance < -50) nextImage();
+              if (distance > 50) previousImage();
+              touchStartX.current = null;
+            }}
+          />
+          <button className="hnv-lightbox-next" type="button" aria-label="Ảnh sau" onClick={(event) => { event.stopPropagation(); nextImage(); }}>›</button>
+          <span className="hnv-lightbox-counter">{previewIndex + 1} / {albumImages.length}</span>
+        </div>
+      )}
+    </div>
+  );
+}

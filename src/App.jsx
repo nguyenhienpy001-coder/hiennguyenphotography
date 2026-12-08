@@ -3,10 +3,11 @@ import { Routes, Route, Navigate, Link } from "react-router-dom";
 import { Images, Tags, ExternalLink, LogOut } from "lucide-react";
 import Auth from "./Auth";
 import Albums from "./Albums";
-import Portfolio from "./Portfolio";
+import Portfolio from "./PortfolioVutoka";
 import Services from "./Services";
 import { siteBrand } from "./lib/siteBrand";
 import { supabase } from "./lib/supabase";
+import "./PortfolioVutoka.css";
 
 const ui = {
   page: { minHeight: "100vh", background: "#f8f7f4", color: "#282722", fontFamily: "Arial, sans-serif" },
