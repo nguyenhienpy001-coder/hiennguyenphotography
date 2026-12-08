@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import AlbumImages from "./AlbumImages";
+import { optimizeCoverFile } from "./lib/optimizeCover"; // HN-VUTOKA-V15B
 
 export default function Albums() {
   const emptyForm = {
@@ -127,13 +128,24 @@ async function handleUploadImage(e) {
   setUploading(true);
   setError("");
 
-  const fileExt = file.name.split(".").pop();
+  // HN-VUTOKA-V15B: chi toi uu anh bia, khong chinh sua anh gallery.
+  // Anh goc tren may nguoi dung khong bi thay doi.
+  let uploadFile;
+  try {
+    uploadFile = await optimizeCoverFile(file);
+  } catch (optimizationError) {
+    setError("Khong the xu ly anh bia: " + (optimizationError?.message || "Vui long thu lai."));
+    setUploading(false);
+    e.target.value = "";
+    return;
+  }
+  const fileExt = uploadFile.name.split(".").pop();
   const fileName = `${Date.now()}.${fileExt}`;
   const filePath = `covers/${fileName}`;
 
   const { error: uploadError } = await supabase.storage
     .from("portfolio-images")
-    .upload(filePath, file);
+    .upload(filePath, uploadFile, { contentType: uploadFile.type });
 
   if (uploadError) {
     setError(uploadError.message);
@@ -307,7 +319,7 @@ async function handleUploadImage(e) {
 
             
 <label>
-  Ảnh bìa album
+  Ảnh bìa album (tự tối ưu dung lượng)
 
   <input
     style={fieldStyle}

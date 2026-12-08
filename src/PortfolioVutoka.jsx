@@ -59,6 +59,7 @@ function displayPrice(album) {
   return `Giá: ${rawText}`;
 }
 
+// HN-VUTOKA-V15B: giai ma anh async, giu nguyen URL goc va lazy loading.
 function AlbumCard({ album, onOpen, index }) {
   return (
     <button
@@ -69,7 +70,7 @@ function AlbumCard({ album, onOpen, index }) {
     >
       <div className="hnv-card-photo">
         {album.cover_url ? (
-          <img src={album.cover_url} alt={album.title || "Ảnh portfolio"} loading="lazy" />
+          <img src={album.cover_url} alt={album.title || "Ảnh portfolio"} loading="lazy" decoding="async" />
         ) : (
           <div className="hnv-card-empty">HIEN NGUYEN<br />PHOTOGRAPHY</div>
         )}
@@ -419,7 +420,7 @@ export default function Portfolio() {
               <div className="hnv-album-grid">
                 {albumImages.map((photo, index) => (
                   <button type="button" key={photo.id} className="hnv-album-photo" onClick={() => setPreviewIndex(index)} aria-label={`Phóng to ảnh số ${index + 1}`}>
-                    <img src={photo.image_url} alt={`${selectedAlbum.title} — ${index + 1}`} loading="lazy" />
+                    <img src={photo.image_url} alt={`${selectedAlbum.title} — ${index + 1}`} loading="lazy" decoding="async" />
                   </button>
                 ))}
               </div>
