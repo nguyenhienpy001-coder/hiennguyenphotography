@@ -43,14 +43,17 @@ function categoryLabel(value) {
 }
 
 function displayPrice(album) {
-  // Price values are OPTIONAL. Do not invent a price if the database lacks one.
-  const raw = album?.display_price ?? album?.price ?? null;
-  if (raw == null || raw === "") return null;
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return new Intl.NumberFormat("vi-VN").format(raw) + "đ";
+  // Gia tung album. Khong suy dien tu ten album, danh muc, hay goi dich vu.
+  const raw = album?.price_vnd ?? album?.display_price ?? album?.price ?? null;
+  if (raw == null || String(raw).trim() === "") return "Liên hệ báo giá";
+
+  const rawText = String(raw).trim();
+  const number = /^\d+(?:\.\d+)?$/.test(rawText) ? Number(rawText) : NaN;
+  if (Number.isFinite(number) && number >= 0) {
+    return `${album?.price_from ? "Giá từ: " : "Giá: "}${new Intl.NumberFormat("vi-VN").format(number)}đ`;
   }
-  const trimmed = String(raw).trim();
-  return trimmed || null;
+  // Ho tro gia co dinh dang chuoi tu cac ban website cu, neu co.
+  return `Giá: ${rawText}`;
 }
 
 function AlbumCard({ album, onOpen, index }) {
@@ -74,8 +77,9 @@ function AlbumCard({ album, onOpen, index }) {
         <div className="hnv-card-copy">
           <span className="hnv-card-category">{album.category_name}</span>
           <h3>{album.title}</h3>
+          <p className="hnv-card-price">{displayPrice(album)}</p>
         </div>
-        <span className="hnv-card-index">{displayPrice(album) || String(index + 1).padStart(2, "0")}</span>
+        <span className="hnv-card-index">{String(index + 1).padStart(2, "0")}</span>
       </div>
     </button>
   );
@@ -86,6 +90,7 @@ export default function Portfolio() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [category, setCategory] = useState("Tất cả");
+  const [showExtraCategories, setShowExtraCategories] = useState(false);
   const [page, setPage] = useState(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedAlbum, setSelectedAlbum] = useState(null);
@@ -126,9 +131,17 @@ export default function Portfolio() {
     return () => { active = false; };
   }, []);
 
-  const categories = useMemo(() => {
-    const real = [...new Set(albums.map((album) => album.category_name))];
-    return ["Tất cả", ...DEFAULT_CATEGORIES, ...real.filter((name) => !DEFAULT_CATEGORIES.includes(name))];
+  // Hiển thị danh mục chính có album; các thể loại khác xếp vào menu mở rộng.
+  // Dữ liệu danh mục vẫn được lấy trực tiếp từ Supabase, không sửa bảng hay album.
+  const primaryCategories = useMemo(() => {
+    const actual = new Set(albums.map((album) => album.category_name));
+    return DEFAULT_CATEGORIES.filter((name) => actual.has(name));
+  }, [albums]);
+  const extraCategories = useMemo(() => {
+    const actual = [...new Set(albums.map((album) => album.category_name))];
+    return actual
+      .filter((name) => !DEFAULT_CATEGORIES.includes(name))
+      .sort((a, b) => a.localeCompare(b, "vi"));
   }, [albums]);
 
   const featured = useMemo(() => albums.filter((album) => album.is_featured), [albums]);
@@ -144,6 +157,8 @@ export default function Portfolio() {
     setCategory(next);
     setPage(1);
     setMobileMenuOpen(false);
+    // Giữ menu mở khi đang xem một thể loại phụ; đóng khi trở về nhóm chính.
+    setShowExtraCategories(!["Tất cả", ...DEFAULT_CATEGORIES].includes(next));
     document.getElementById("hnv-works")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -271,16 +286,40 @@ export default function Portfolio() {
           <div><span className="hnv-kicker hnv-dark-kicker">OUR COLLECTIONS</span><h2>Portfolio</h2><p>Khám phá các bộ ảnh theo từng phong cách</p></div>
           <span className="hnv-count">{String(filtered.length).padStart(2, "0")} ALBUMS</span>
         </div>
-        <div className="hnv-filters" aria-label="Lọc album theo thể loại">
-          {categories.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={category === name ? "is-active" : ""}
-              aria-pressed={category === name}
-              onClick={() => selectCategory(name)}
-            >{name}</button>
-          ))}
+        <div className="hnv-filter-panel">
+          <div className="hnv-filters" aria-label="Lọc album theo thể loại">
+            {["Tất cả", ...primaryCategories].map((name) => (
+              <button
+                key={name}
+                type="button"
+                className={category === name ? "is-active" : ""}
+                aria-pressed={category === name}
+                onClick={() => selectCategory(name)}
+              >{name}</button>
+            ))}
+            {extraCategories.length > 0 && (
+              <button
+                type="button"
+                className={`hnv-more-filter ${extraCategories.includes(category) ? "is-selected" : ""}`}
+                aria-controls="hnv-extra-categories"
+                aria-expanded={showExtraCategories}
+                onClick={() => setShowExtraCategories((open) => !open)}
+              >Danh mục khác ({extraCategories.length}) <span aria-hidden="true">{showExtraCategories ? "⌃" : "⌄"}</span></button>
+            )}
+          </div>
+          {extraCategories.length > 0 && showExtraCategories && (
+            <div id="hnv-extra-categories" className="hnv-filters hnv-filters-extra" aria-label="Danh mục khác">
+              {extraCategories.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={category === name ? "is-active" : ""}
+                  aria-pressed={category === name}
+                  onClick={() => selectCategory(name)}
+                >{name}</button>
+              ))}
+            </div>
+          )}
         </div>
 
         {loading ? (

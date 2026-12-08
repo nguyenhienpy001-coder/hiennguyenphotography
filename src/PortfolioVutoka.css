@@ -89,3 +89,19 @@
 @media (max-width:800px){.hnv-topline{font-size:8px}.hnv-header{padding:15px 5%}.hnv-menu-button{display:block}.hnv-nav{display:none;position:absolute;top:100%;left:0;right:0;background:#fff;box-shadow:0 12px 22px #0002;flex-direction:column;align-items:stretch;gap:0;padding:12px 5% 20px}.hnv-nav.is-open{display:flex}.hnv-nav button,.hnv-nav a{text-align:left;font-size:12px;padding:13px 0;border-bottom:1px solid #eee}.hnv-hero{min-height:420px;padding:60px 7%}.hnv-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:25px 15px}.hnv-section{padding:60px 5%}.hnv-trending{padding-bottom:25px}.hnv-trending + .hnv-works{padding-top:25px}.hnv-album-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.hnv-brand-text strong{font-size:11px}.hnv-brand-text small{font-size:8px}.hnv-monogram{width:39px;height:39px;font-size:23px}.hnv-hero h1{font-size:43px}.hnv-hero p{font-size:13px}.hnv-hero-caption{display:none}.hnv-section-heading{align-items:start}.hnv-section-heading h2{font-size:37px}.hnv-grid{gap:22px 10px}.hnv-card-info h3{font-size:15px}.hnv-card-info{padding-top:12px}.hnv-hot{top:9px;left:9px;padding:6px 8px}.hnv-card-index{font-size:10px}.hnv-card-overlay{display:none}.hnv-filters{gap:7px}.hnv-filters button{padding:8px 12px;font-size:11px}.hnv-all-link,.hnv-count{font-size:9px!important}.hnv-footer-main{flex-direction:column}.hnv-footer-bottom{font-size:9px}.hnv-album-modal{max-height:95vh}.hnv-album-grid{gap:7px}.hnv-lightbox{padding:65px 43px}.hnv-lightbox button{padding:6px 11px}.hnv-lightbox-prev{left:5px}.hnv-lightbox-next{right:5px}}
 @media (prefers-reduced-motion:reduce){.hnv-site *, .hnv-site *::before, .hnv-site *::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* V1.1 — Tách danh mục chính / danh mục bổ sung, gọn cả desktop và mobile. */
+.hnv-filter-panel{margin-bottom:7px}
+.hnv-filter-panel .hnv-filters{padding-bottom:19px}
+.hnv-filters-extra{padding:15px 17px 5px!important;margin:0 0 20px;background:#272321;border:1px solid #403830}
+.hnv-filters-extra button{background:#342d29;color:#e9e0da;border-color:#65564d}
+.hnv-filters-extra button:hover{border-color:#caa78f}
+.hnv-filters-extra button.is-active{background:#b78d70;color:#111;border-color:#b78d70}
+.hnv-more-filter{display:inline-flex;align-items:center;gap:9px}
+.hnv-more-filter.is-selected{border-color:#caa78f;color:#caa78f}
+.hnv-more-filter span{font-size:17px;line-height:0.8}
+@media(max-width:520px){.hnv-filters-extra{padding:12px 11px 1px!important}.hnv-filter-panel .hnv-filters{padding-bottom:15px}}
+
+/* V1.2A: Gia tren card album, duoi tieu de — tu dong lay tu albums.price_vnd */
+.hnv-card-price{margin:7px 0 0;font-size:13px;line-height:1.5;color:#d9b99d;font-weight:600;letter-spacing:.01em}
+@media (max-width:520px){.hnv-card-price{font-size:12px}}
