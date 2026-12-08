@@ -1,0 +1,87 @@
+/* HN Photography V1.3 - Top Trending only. Preserve existing font fixes. */
+.hnv-site .hnv-trending-grid--1 {
+  grid-template-columns: minmax(0, 370px);
+  justify-content: center;
+}
+.hnv-site .hnv-trending-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 370px));
+  justify-content: center;
+}
+.hnv-site .hnv-trending-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 800px) {
+  .hnv-site .hnv-trending-grid--1 {
+    grid-template-columns: minmax(0, 370px);
+    justify-content: center;
+  }
+  .hnv-site .hnv-trending-grid--2,
+  .hnv-site .hnv-trending-grid--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: center;
+  }
+}
+@media (max-width: 520px) {
+  .hnv-site .hnv-trending-grid--1,
+  .hnv-site .hnv-trending-grid--2,
+  .hnv-site .hnv-trending-grid--3 {
+    grid-template-columns: minmax(0, 390px);
+    justify-content: center;
+    gap: 28px;
+  }
+}
+
+/* HN-VUTOKA-V14A-MOBILE-SWIPE
+ * Desktop/tablet: giu layout V1.3.
+ * Phone <= 640px: chuyen Top Trending thanh hang cuon ngang native,
+ * co scroll snap, lo mot phan anh ke tiep de goi y vuot.
+ * Portfolio va font fix khong bi tac dong.
+ */
+.hnv-site .hnv-trending-swipe-hint {
+  display: none;
+}
+@media (max-width: 640px) {
+  .hnv-site .hnv-trending-swipe-hint {
+    display: block;
+    text-align: right;
+    font-size: 10px;
+    letter-spacing: 0.13em;
+    color: #c49b7e;
+    font-weight: 600;
+    margin: -11px 0 14px;
+  }
+  .hnv-site .hnv-trending-grid {
+    display: flex;
+    flex-wrap: nowrap;
+    grid-template-columns: none;
+    justify-content: flex-start;
+    gap: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 0 12px;
+  }
+  .hnv-site .hnv-trending-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .hnv-site .hnv-trending-grid > .hnv-card {
+    flex: 0 0 88%;
+    width: 88%;
+    max-width: 88%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  .hnv-site .hnv-trending-grid--1 {
+    justify-content: center;
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+  .hnv-site .hnv-trending-grid--1 > .hnv-card {
+    flex: 0 1 390px;
+    width: 100%;
+    max-width: 390px;
+  }
+}

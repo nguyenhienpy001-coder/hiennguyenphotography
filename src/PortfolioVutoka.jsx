@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import "./PortfolioVutoka.css";
+import "./PortfolioVutokaV13.css";
 
 // HN Photography — Vu Toka inspired portfolio, V1.
 // This component only reads from existing tables: albums and album_images.
@@ -9,6 +10,7 @@ import "./PortfolioVutoka.css";
 const CONTACT = {
   phone: "0972708097", // Retained from the original Portfolio.jsx
   zalo: "https://zalo.me/0972708097",
+  facebook: "https://www.facebook.com/hien.nguyenngoc.37266136/",
 };
 
 const DEFAULT_CATEGORIES = [
@@ -273,7 +275,17 @@ export default function Portfolio() {
             <div><span className="hnv-kicker hnv-dark-kicker">EDITOR'S SELECTION</span><h2>Top Trending</h2><p>Những bộ ảnh nổi bật của HIEN NGUYEN PHOTOGRAPHY</p></div>
             <button type="button" className="hnv-all-link" onClick={() => selectCategory("Tất cả")}>XEM TẤT CẢ <span aria-hidden="true">↗</span></button>
           </div>
-          <div className="hnv-grid hnv-trending-grid">
+          {/* HN-VUTOKA-V14A-MOBILE-SWIPE */}
+          {featured.length > 1 && (
+            <p className="hnv-trending-swipe-hint" aria-hidden="true">
+              VUỐT NGANG ĐỂ XEM TIẾP <span>→</span>
+            </p>
+          )}
+          <div
+            className={`hnv-grid hnv-trending-grid hnv-trending-grid--${Math.min(featured.length, 3)}`}
+            tabIndex={featured.length > 1 ? 0 : undefined}
+            aria-label="Album nổi bật, vuốt ngang trên điện thoại để xem album tiếp theo"
+          >
             {featured.slice(0, 3).map((album, index) => (
               <AlbumCard key={album.id} album={album} index={index} onOpen={openAlbum} />
             ))}
@@ -355,7 +367,7 @@ export default function Portfolio() {
       <footer className="hnv-footer" id="hnv-contact">
         <div className="hnv-footer-main">
           <div><strong>HIEN NGUYEN<br />PHOTOGRAPHY</strong><p>Let’s create something beautiful.</p></div>
-          <div className="hnv-footer-contact"><span>LIÊN HỆ & ĐẶT LỊCH</span><a href={`tel:${CONTACT.phone}`}>{CONTACT.phone}</a><a href={CONTACT.zalo} target="_blank" rel="noopener noreferrer">NHẮN ZALO ↗</a></div>
+          <div className="hnv-footer-contact"><span>LIÊN HỆ & ĐẶT LỊCH</span><a href={`tel:${CONTACT.phone}`}>{CONTACT.phone}</a><a href={CONTACT.zalo} target="_blank" rel="noopener noreferrer">NHẮN ZALO ↗</a><a href={CONTACT.facebook} target="_blank" rel="noopener noreferrer">FACEBOOK ↗</a></div>
         </div>
         <div className="hnv-footer-bottom"><span>© {new Date().getFullYear()} HIEN NGUYEN PHOTOGRAPHY</span><a href="/admin">QUẢN TRỊ</a></div>
       </footer>

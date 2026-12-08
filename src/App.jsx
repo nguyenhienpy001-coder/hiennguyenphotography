@@ -18,7 +18,7 @@ const ui = {
 function AdminApp() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [active, setActive] = useState("albums");
+  const [servicesExpanded, setServicesExpanded] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -49,10 +49,6 @@ function AdminApp() {
   if (checkingSession) return <div style={{ padding: 40 }}>Đang kiểm tra đăng nhập...</div>;
   if (!user) return <Auth onLogin={setUser} />;
 
-  const tabs = [
-    { id: "albums", label: "Albums & Images", Icon: Images },
-    { id: "services", label: "Services & Pricing", Icon: Tags },
-  ];
 
   return (
     <div style={ui.page}>
@@ -67,17 +63,33 @@ function AdminApp() {
         </div>
       </header>
       <main style={{ maxWidth: 1200, margin: "0 auto", padding: "28px 5%" }}>
-        <nav aria-label="Quản lý website" style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 24 }}>
-          {tabs.map(({ id, label, Icon }) => (
-            <button key={id} type="button" onClick={() => setActive(id)}
-              style={{ ...ui.button, ...(active === id ? { background: "#282722", borderColor: "#282722", color: "#fff" } : {}) }}
-              aria-pressed={active === id}>
-              <Icon size={18} /> {label}
-            </button>
-          ))}
-        </nav>
-        <div hidden={active !== "albums"}><Albums /></div>
-        <div hidden={active !== "services"}><Services /></div>
+        {/* Albums vẫn hiển thị; Services chỉ được mount khi người dùng mở mục. */}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20 }}>
+          <div style={{ ...ui.button, background: "#282722", borderColor: "#282722", color: "#fff", cursor: "default" }}>
+            <Images size={18} /> Albums & Images
+          </div>
+          <button
+            type="button"
+            onClick={() => setServicesExpanded((value) => !value)}
+            aria-expanded={servicesExpanded}
+            aria-controls="hn-admin-services-panel"
+            style={{ ...ui.button, gap: 12 }}
+          >
+            <Tags size={18} />
+            Dịch vụ trong gói chụp
+            <span aria-hidden="true" style={{ marginLeft: 5 }}>{servicesExpanded ? "▴" : "▾"}</span>
+          </button>
+        </div>
+        {servicesExpanded && (
+          <section
+            id="hn-admin-services-panel"
+            aria-label="Quản lý dịch vụ trong gói chụp"
+            style={{ marginBottom: 28 }}
+          >
+            <Services />
+          </section>
+        )}
+        <Albums />
       </main>
     </div>
   );

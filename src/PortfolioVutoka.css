@@ -105,3 +105,21 @@
 /* V1.2A: Gia tren card album, duoi tieu de — tu dong lay tu albums.price_vnd */
 .hnv-card-price{margin:7px 0 0;font-size:13px;line-height:1.5;color:#d9b99d;font-weight:600;letter-spacing:.01em}
 @media (max-width:520px){.hnv-card-price{font-size:12px}}
+
+
+/* V1.2A Font Fix: fallback font du ho tro dau tieng Viet.
+   Chi anh huong title album va modal, khong thay doi mau sac / bo cuc / admin. */
+.hnv-site .hnv-card-info h3,
+.hnv-site .hnv-modal-header h2 {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.48;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.hnv-site .hnv-card-price {
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0;
+}
