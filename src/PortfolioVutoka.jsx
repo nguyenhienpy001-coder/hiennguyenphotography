@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import "./PortfolioVutoka.css";
+import "./PortfolioVutokaV15.css"; // HN-VUTOKA-V15A
 import "./PortfolioVutokaV13.css";
 
 // HN Photography — Vu Toka inspired portfolio, V1.
@@ -100,6 +101,7 @@ export default function Portfolio() {
   const [imagesLoading, setImagesLoading] = useState(false);
   const [imageError, setImageError] = useState("");
   const [previewIndex, setPreviewIndex] = useState(null);
+  const lightboxCloseRef = useRef(null); // HN-VUTOKA-V15A focus
   const touchStartX = useRef(null);
   const requestSeq = useRef(0);
   const PAGE_SIZE = 9;
@@ -232,6 +234,34 @@ export default function Portfolio() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedAlbum, previewIndex, albumImages.length]);
+
+  // HN-VUTOKA-V15A: chi tai truoc toi da 2 anh ke ben, khong tai ca album.
+  useEffect(() => {
+    if (previewIndex === null || albumImages.length < 2 || typeof Image === "undefined") return;
+    if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
+    const next = (previewIndex + 1) % albumImages.length;
+    const previous = (previewIndex - 1 + albumImages.length) % albumImages.length;
+    const urls = [...new Set([albumImages[next]?.image_url, albumImages[previous]?.image_url])];
+    for (const url of urls) {
+      if (!url || typeof url !== "string") continue;
+      const preload = new Image();
+      preload.decoding = "async";
+      preload.src = url;
+    }
+  }, [previewIndex, albumImages]);
+
+  // HN-VUTOKA-V15A: dua focus vao nut dong khi mo; tra lai focus cho thumbnail khi dong.
+  const lightboxIsOpen = previewIndex !== null;
+  useEffect(() => {
+    if (!lightboxIsOpen) return;
+    const previouslyFocused = document.activeElement;
+    lightboxCloseRef.current?.focus();
+    return () => {
+      if (previouslyFocused?.isConnected && typeof previouslyFocused.focus === "function") {
+        previouslyFocused.focus();
+      }
+    };
+  }, [lightboxIsOpen]);
 
   return (
     <div className="hnv-site">
@@ -400,7 +430,7 @@ export default function Portfolio() {
 
       {selectedAlbum && previewIndex !== null && albumImages[previewIndex] && (
         <div className="hnv-lightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" onClick={() => setPreviewIndex(null)}>
-          <button className="hnv-lightbox-close" type="button" aria-label="Đóng ảnh" onClick={(event) => { event.stopPropagation(); setPreviewIndex(null); }}>✕</button>
+          <button className="hnv-lightbox-close" ref={lightboxCloseRef} type="button" aria-label="Đóng ảnh" onClick={(event) => { event.stopPropagation(); setPreviewIndex(null); }}>✕</button>
           <button className="hnv-lightbox-prev" type="button" aria-label="Ảnh trước" onClick={(event) => { event.stopPropagation(); previousImage(); }}>‹</button>
           <img
             src={albumImages[previewIndex].image_url}
