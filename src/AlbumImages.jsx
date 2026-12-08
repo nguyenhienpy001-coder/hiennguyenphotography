@@ -119,6 +119,10 @@ export default function AlbumImages({ album, onBack }) {
   }
 
   async function handleUpload(e) {
+    if (busy || mutationLock.current || loading || showTrash || uploading || savingOrder) {
+      e.target.value = "";
+      return;
+    }
     if (orderChanged) {
       setError("Hãy lưu hoặc hủy thay đổi thứ tự trước khi tải ảnh mới.");
       e.target.value = "";
@@ -173,7 +177,17 @@ export default function AlbumImages({ album, onBack }) {
         ]);
 
       if (insertError) {
-        setError(insertError.message);
+        // The object was uploaded but its database row was not created.
+        // Best-effort cleanup prevents a new orphaned Storage file.
+        const { error: cleanupError } = await supabase.storage
+          .from("portfolio-images")
+          .remove([filePath]);
+        setError(
+          `Không thể ghi ảnh ${file.name}: ${insertError.message}. ` +
+          (cleanupError
+            ? `KHÔNG dọn được file đã tải lên (${filePath}): ${cleanupError.message}. Hãy kiểm tra Storage thủ công.`
+            : "File vừa tải lên đã được dọn khỏi Storage.")
+        );
       }
     }
 
@@ -208,6 +222,129 @@ export default function AlbumImages({ album, onBack }) {
       mutationLock.current = false;
       setBusy(false);
     }
+  }
+
+  // Resolve only files in this album, in this project's public Storage URL.
+  // Never let a user-supplied URL delete an unrelated bucket or cover.
+  function albumStoragePath(publicUrl) {
+    const bucket = supabase.storage.from("portfolio-images");
+    const sample = bucket.getPublicUrl(`albums/${album.id}/__hn_path_check__`).data.publicUrl;
+    const expected = new URL(sample);
+    const candidate = new URL(publicUrl);
+    const prefix = expected.pathname.slice(0, -"__hn_path_check__".length);
+    if (candidate.origin !== expected.origin ||
+        !candidate.pathname.startsWith(prefix) ||
+        candidate.search || candidate.hash) {
+      throw new Error("URL ảnh không thuộc đường dẫn Storage của album này. Đã chặn thao tác xóa.");
+    }
+    const encodedFilename = candidate.pathname.slice(prefix.length);
+    let filename;
+    try { filename = decodeURIComponent(encodedFilename); }
+    catch { throw new Error("Tên file không hợp lệ. Đã chặn thao tác xóa."); }
+    if (!filename || filename === "." || filename === ".." ||
+        filename.includes("/") || filename.includes("\\")) {
+      throw new Error("Đường dẫn file không hợp lệ. Đã chặn thao tác xóa.");
+    }
+    return `albums/${album.id}/${filename}`;
+  }
+
+  // Deletes only one already-trashed image. Storage first; DB row second.
+  // If DB deletion fails, the trashed row remains visible for troubleshooting.
+  async function purgeOneImage(image) {
+    const { data: current, error: readError } = await supabase
+      .from("album_images")
+      .select("id, album_id, image_url, deleted_at")
+      .eq("id", image.id)
+      .eq("album_id", album.id)
+      .maybeSingle();
+    if (readError) throw new Error("Không kiểm tra được ảnh: " + readError.message);
+    if (!current || !current.deleted_at) {
+      throw new Error("Ảnh không còn nằm trong Thùng rác. Đã dừng để bảo vệ ảnh đang sử dụng.");
+    }
+
+    const path = albumStoragePath(current.image_url);
+
+    // Check both relevant reference sources. Admin SELECT policies must expose
+    // all album_images (including trash) and all albums for these checks.
+    const [otherImages, covers] = await Promise.all([
+      supabase.from("album_images")
+        .select("id", { count: "exact", head: true })
+        .eq("image_url", current.image_url)
+        .neq("id", current.id),
+      supabase.from("albums")
+        .select("id", { count: "exact", head: true })
+        .eq("cover_url", current.image_url),
+    ]);
+    if (otherImages.error) throw new Error("Không kiểm tra được ảnh liên kết: " + otherImages.error.message);
+    if (covers.error) throw new Error("Không kiểm tra được ảnh bìa: " + covers.error.message);
+    if ((otherImages.count ?? 0) > 0 || (covers.count ?? 0) > 0) {
+      throw new Error("Ảnh đang được bản ghi khác hoặc ảnh bìa tham chiếu. Không thể xóa vĩnh viễn.");
+    }
+
+    const { error: storageError } = await supabase.storage
+      .from("portfolio-images")
+      .remove([path]);
+    if (storageError) {
+      throw new Error("Chưa xóa được file Storage: " + storageError.message +
+        ". Kiểm tra Policy SELECT/DELETE dành cho Admin.");
+    }
+
+    const { data: deletedRows, error: deleteError } = await supabase
+      .from("album_images")
+      .delete()
+      .eq("id", current.id)
+      .eq("album_id", album.id)
+      .not("deleted_at", "is", null)
+      .select("id");
+    if (deleteError || !deletedRows || deletedRows.length !== 1) {
+      throw new Error(
+        "File Storage đã được yêu cầu xóa, nhưng không xác nhận được việc xóa bản ghi. " +
+        "Ảnh có thể còn trong Thùng rác với thumbnail hỏng; không khôi phục ảnh này. " +
+        "Kiểm tra Supabase rồi thử Xóa vĩnh viễn lại. " + (deleteError?.message || "")
+      );
+    }
+  }
+
+  async function purgeTrash(items) {
+    if (!showTrash || mutationLock.current || loading || uploading ||
+        savingOrder || settingCoverId !== null || orderChanged || !items.length) return;
+    const many = items.length > 1;
+    if (many) {
+      const typed = window.prompt(
+        `Bạn sắp XÓA VĨNH VIỄN ${items.length} ảnh trong Thùng rác của album "${album.title}". ` +
+        "Không thể khôi phục. Hãy chắc chắn đã sao lưu ảnh gốc. Gõ XOA để xác nhận:"
+      );
+      if (typed !== "XOA") return;
+    } else {
+      if (!window.confirm(
+        `XÓA VĨNH VIỄN ảnh này khỏi Thùng rác album "${album.title}"? ` +
+        "Ảnh sẽ bị xóa khỏi Supabase Storage và không thể khôi phục. " +
+        "Chỉ tiếp tục nếu đã có bản sao lưu."
+      )) return;
+    }
+    mutationLock.current = true;
+    setBusy(true);
+    setNotice("");
+    setError("");
+    let removed = 0;
+    let failure = null;
+    try {
+      for (const image of items) {
+        await purgeOneImage(image);
+        removed += 1;
+      }
+    } catch (purgeError) {
+      failure = purgeError;
+    }
+    // Refetch even on partial failure, so the interface reflects actual DB state.
+    await loadImages();
+    if (failure) {
+      setError(`Đã xử lý ${removed}/${items.length} ảnh; đã DỪNG khi có lỗi. ${failure.message}`);
+    } else {
+      setNotice(`Đã xóa vĩnh viễn ${removed} ảnh khỏi Storage và Database.`);
+    }
+    mutationLock.current = false;
+    setBusy(false);
   }
 
   return (
@@ -273,6 +410,20 @@ export default function AlbumImages({ album, onBack }) {
             onClick={() => { setNotice(""); setShowTrash(true); }} aria-pressed={showTrash}>Thùng rác</button>
         </div>
         {showTrash && <p>Khôi phục trong 30 ngày kể từ lúc đưa vào Thùng rác. Ảnh hết hạn vẫn được giữ, chưa tự động xóa vĩnh viễn.</p>}
+        {showTrash && images.length > 0 && !loading && (
+          <div style={{ marginBottom: 16 }}>
+            <button type="button"
+              disabled={busy || uploading || savingOrder || orderChanged || settingCoverId !== null}
+              onClick={() => purgeTrash([...images])}
+              style={{ padding: "10px 14px", border: "1px solid #c66", borderRadius: 6,
+                color: "#f88", background: "#351c1c", fontWeight: 600 }}>
+              {busy ? "Đang xử lý..." : `Dọn Thùng rác (${images.length} ảnh) – Xóa vĩnh viễn`}
+            </button>
+            <p style={{ color: "#bcbcbc", fontSize: 12 }}>
+              Chỉ dùng sau khi đã sao lưu; hệ thống dừng ngay khi gặp lỗi. Không tự động xóa theo ngày.
+            </p>
+          </div>
+        )}
         {!showTrash && <p style={{ color: "#777", fontSize: "13px" }}>
           Kéo ảnh vào vị trí mong muốn trên máy tính, hoặc dùng nút ← → để đổi vị trí.
           Nhấn “Lưu thứ tự” để ghi vào Supabase.
@@ -383,6 +534,16 @@ export default function AlbumImages({ album, onBack }) {
         ? (Date.now() >= new Date(image.deleted_at).getTime() + 30 * 86400000 ? "Đã hết hạn khôi phục" : "Khôi phục ảnh")
         : "Đưa vào Thùng rác"}
     </button>
+    {showTrash && (
+      <button type="button"
+        disabled={busy || uploading || savingOrder || orderChanged || settingCoverId !== null}
+        onClick={() => purgeTrash([image])}
+        style={{ width: "100%", marginTop: 7, padding: 8,
+          background: "#361b1b", color: "#ff8585", border: "1px solid #b65a5a",
+          borderRadius: 6, fontWeight: 600 }}>
+        {busy ? "Đang xử lý..." : "Xóa vĩnh viễn"}
+      </button>
+    )}
   </div>
 ))}
           </div>

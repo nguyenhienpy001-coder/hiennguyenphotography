@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase";
 import AlbumImages from "./AlbumImages";
+import { optimizeCoverFile } from "./lib/optimizeCover"; // HN-VUTOKA-V15B
 
 export default function Albums() {
   const emptyForm = {
@@ -9,6 +10,8 @@ export default function Albums() {
     category: "",
     description: "",
     cover_url: "",
+    price_vnd: "",
+    price_from: false,
     is_featured: false,
     is_published: true,
     display_order: 0,
@@ -125,13 +128,24 @@ async function handleUploadImage(e) {
   setUploading(true);
   setError("");
 
-  const fileExt = file.name.split(".").pop();
+  // HN-VUTOKA-V15B: chi toi uu anh bia, khong chinh sua anh gallery.
+  // Anh goc tren may nguoi dung khong bi thay doi.
+  let uploadFile;
+  try {
+    uploadFile = await optimizeCoverFile(file);
+  } catch (optimizationError) {
+    setError("Khong the xu ly anh bia: " + (optimizationError?.message || "Vui long thu lai."));
+    setUploading(false);
+    e.target.value = "";
+    return;
+  }
+  const fileExt = uploadFile.name.split(".").pop();
   const fileName = `${Date.now()}.${fileExt}`;
   const filePath = `covers/${fileName}`;
 
   const { error: uploadError } = await supabase.storage
     .from("portfolio-images")
-    .upload(filePath, file);
+    .upload(filePath, uploadFile, { contentType: uploadFile.type });
 
   if (uploadError) {
     setError(uploadError.message);
@@ -163,8 +177,17 @@ async function handleUploadImage(e) {
     setSaving(true);
     setError("");
 
+    const rawPrice = String(form.price_vnd ?? "").trim();
+    const value = rawPrice === "" ? null : Number(rawPrice);
+    if (rawPrice && (!/^\d+$/.test(rawPrice) || !Number.isSafeInteger(value) || value > 999999999999)) {
+      setError("Giá album phải là số nguyên từ 0 đến 999.999.999.999 VNĐ hoặc để trống.");
+      setSaving(false);
+      return;
+    }
     const albumData = {
       ...form,
+      price_vnd: value,
+      price_from: value !== null && Boolean(form.price_from),
       display_order: Number(form.display_order) || 0,
     };
 
@@ -198,6 +221,8 @@ async function handleUploadImage(e) {
       category: album.category || "",
       description: album.description || "",
       cover_url: album.cover_url || "",
+      price_vnd: album.price_vnd == null ? "" : String(album.price_vnd),
+      price_from: Boolean(album.price_from),
       is_featured: album.is_featured || false,
       is_published: album.is_published ?? true,
       display_order: album.display_order || 0,
@@ -266,6 +291,21 @@ async function handleUploadImage(e) {
             </label>
 
             <label>
+              Giá album (VNĐ)
+              <input
+                style={fieldStyle}
+                name="price_vnd"
+                value={form.price_vnd}
+                onChange={handleChange}
+                inputMode="numeric"
+                placeholder="Ví dụ: 1700000 — để trống nếu cần báo giá riêng"
+              />
+            </label>
+            <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input type="checkbox" name="price_from" checked={Boolean(form.price_from)} onChange={handleChange} disabled={form.price_vnd === ""} />
+              Hiển thị “Giá từ”
+            </label>
+            <label>
               Mô tả
               <textarea
                 style={fieldStyle}
@@ -279,7 +319,7 @@ async function handleUploadImage(e) {
 
             
 <label>
-  Ảnh bìa album
+  Ảnh bìa album (tự tối ưu dung lượng)
 
   <input
     style={fieldStyle}
