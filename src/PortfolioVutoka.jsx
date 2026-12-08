@@ -3,6 +3,7 @@ import { supabase } from "./lib/supabase";
 import "./PortfolioVutoka.css";
 import "./PortfolioVutokaV15.css"; // HN-VUTOKA-V15A
 import "./PortfolioVutokaV13.css";
+import "./PortfolioHeroV110.css"; // Hero-only styling, no Admin changes
 
 // HN Photography — Vu Toka inspired portfolio, V1.
 // This component only reads from existing tables: albums and album_images.
@@ -156,7 +157,6 @@ export default function Portfolio() {
   );
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const heroImage = featured[0]?.cover_url || albums[0]?.cover_url;
 
   function selectCategory(next) {
     setCategory(next);
@@ -290,14 +290,25 @@ export default function Portfolio() {
         </nav>
       </header>
 
-      <section className="hnv-hero" style={heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(18,16,16,.82), rgba(18,16,16,.15)), url("${String(heroImage).replace(/"/g, "%22")}")` } : undefined}>
-        <div className="hnv-hero-content">
-          <span className="hnv-kicker">THE ART OF PORTRAITURE</span>
-          <h1>HIEN NGUYEN<br /><em>PHOTOGRAPHY</em></h1>
-          <p>Mỗi bộ ảnh là một câu chuyện. Khám phá những khoảnh khắc được kể bằng ánh sáng và cảm xúc.</p>
+      <section className="hnv-hero hnv-hero--artwork" aria-label="Giới thiệu HIEN NGUYEN PHOTOGRAPHY">
+        {/* Desktop art unchanged. Mobile uses a pixel-preserving crop of the EXACT desktop artwork, not AI regeneration. */}
+        <picture className="hnv-hero-artwork-picture">
+          <source media="(max-width: 767px)" srcSet="/hero-banner-mobile.webp" type="image/webp" />
+          <img
+            className="hnv-hero-artwork"
+            src="/hero-banner.webp"
+            alt="Người mẫu Việt phục đỏ trong ảnh banner HIEN NGUYEN PHOTOGRAPHY"
+            fetchPriority="high"
+          />
+        </picture>
+        <div className="hnv-hero-mobile-copy">
+          <span>THE ART OF PORTRAITURE</span>
+          <h1>HIEN NGUYEN <em>PHOTOGRAPHY</em></h1>
+          <p>BEAUTY · ÁO DÀI · VIỆT PHỤC · EVENT</p>
+        </div>
+        <div className="hnv-hero-artwork-actions">
           <a href="#hnv-works" className="hnv-hero-button">KHÁM PHÁ PORTFOLIO <span aria-hidden="true">↗</span></a>
         </div>
-        <span className="hnv-hero-caption">SELECTED PHOTOGRAPHY COLLECTION</span>
       </section>
 
       {featured.length > 0 && (
