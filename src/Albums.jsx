@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "./lib/supabase";
 import AlbumImages from "./AlbumImages";
 import { optimizeCoverFile } from "./lib/optimizeCover"; // HN-VUTOKA-V15B
@@ -30,6 +30,9 @@ export default function Albums() {
   const [imageCounts, setImageCounts] = useState({});
   const [countsLoading, setCountsLoading] = useState(true);
   const [countsError, setCountsError] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const deleteLock = useRef(false);
 
   const filteredAlbums = albums.filter((album) => {
     const matchesSearch = (album.title || "")
@@ -232,8 +235,157 @@ async function handleUploadImage(e) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function handleDelete() {
-    setError("Tạm khóa xóa album để bảo vệ ảnh trong Thùng rác. Bạn có thể bỏ chọn Xuất bản album để ẩn album khỏi portfolio.");
+  // V1.13A: xóa Album có kiểm tra liên kết và xác nhận XOA.
+  // Không dùng service_role trong frontend. Những quyền SELECT/DELETE phải được
+  // cấp chính xác cho Admin ở Supabase (RLS + Storage policies).
+  async function handleDelete(album) {
+    if (deleteLock.current || saving || uploading || loading) return;
+    deleteLock.current = true;
+    setDeletingId(album.id);
+    setError("");
+    setDeleteNotice("");
+    let filesRemoved = 0;
+    let rowsRemoved = false;
+    let albumRemoved = false;
+
+    try {
+      const bucket = supabase.storage.from("portfolio-images");
+      const originUrl = new URL(bucket.getPublicUrl("albums/__hn_check__/probe.jpg").data.publicUrl);
+      const storagePrefix = originUrl.pathname.slice(0, -"albums/__hn_check__/probe.jpg".length);
+      const albumFolder = `albums/${album.id}`;
+
+      // Chỉ chấp nhận URL file thuộc bucket Storage hiện tại.
+      // Ảnh bìa ngoài Storage được phép giữ nguyên; file bên ngoài không bị xóa.
+      function toStoragePath(url, strict) {
+        if (!url) return null;
+        let parsed;
+        try { parsed = new URL(url); }
+        catch { if (strict) throw new Error("URL ảnh không hợp lệ; đã dừng xóa."); return null; }
+        if (parsed.origin !== originUrl.origin || !parsed.pathname.startsWith(storagePrefix)) {
+          if (strict) throw new Error("Ảnh trong album không thuộc bucket Storage được quản lý; đã dừng xóa.");
+          return null;
+        }
+        if (parsed.search || parsed.hash) throw new Error("URL ảnh Storage có tham số bất thường; đã dừng xóa.");
+        let path;
+        try { path = decodeURIComponent(parsed.pathname.slice(storagePrefix.length)); }
+        catch { throw new Error("URL Storage sai định dạng; đã dừng xóa."); }
+        if (!path || path.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\"))) {
+          throw new Error("Đường dẫn Storage không hợp lệ; đã dừng xóa.");
+        }
+        if (strict && !path.startsWith(albumFolder + "/")) {
+          throw new Error("Ảnh thuộc đường dẫn khác album; đã dừng xóa để bảo vệ dữ liệu.");
+        }
+        return path;
+      }
+
+      // Tải TẤT CẢ ảnh, gồm cả ảnh trong Thùng rác; tránh giới hạn 1.000 hàng.
+      const imageRows = [];
+      for (let offset = 0; ; offset += 500) {
+        const { data, error: readError } = await supabase.from("album_images")
+          .select("id, album_id, image_url, deleted_at")
+          .eq("album_id", album.id).order("id")
+          .range(offset, offset + 499);
+        if (readError) throw new Error("Không đọc được ảnh của album: " + readError.message);
+        imageRows.push(...(data || []));
+        if (!data || data.length < 500) break;
+      }
+
+      // Kiểm tra thư mục để không bỏ sót file mồ côi trong albums/<id>/.
+      const filesInFolder = [];
+      for (let offset = 0; ; offset += 100) {
+        const { data, error: listError } = await bucket.list(albumFolder,
+          { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+        if (listError) throw new Error("Không liệt kê được Storage: " + listError.message);
+        for (const item of data || []) {
+          if (!item.id) throw new Error("Phát hiện thư mục con trong album; không tự xóa để tránh bỏ sót dữ liệu.");
+          filesInFolder.push(`${albumFolder}/${item.name}`);
+        }
+        if (!data || data.length < 100) break;
+      }
+
+      const paths = new Set(filesInFolder);
+      for (const row of imageRows) paths.add(toStoragePath(row.image_url, true));
+      const coverPath = toStoragePath(album.cover_url, false);
+      if (coverPath) {
+        // Không xóa file bên ngoài thư mục của album hoặc covers/.
+        if (!coverPath.startsWith(albumFolder + "/") && !coverPath.startsWith("covers/")) {
+          throw new Error("Ảnh bìa thuộc thư mục ngoài album / covers; đã dừng để tránh xóa nhầm.");
+        }
+        paths.add(coverPath);
+      }
+
+      // Dừng nếu file đang được album khác / ảnh khác tham chiếu.
+      // Riêng ảnh bìa chia sẻ, giữ file để tránh làm hỏng album khác.
+      const removable = [];
+      let preservedSharedFiles = 0;
+      for (const path of paths) {
+        if (!path) continue;
+        const url = bucket.getPublicUrl(path).data.publicUrl;
+        const [imageRefs, coverRefs] = await Promise.all([
+          supabase.from("album_images").select("id", { count: "exact", head: true })
+            .eq("image_url", url).neq("album_id", album.id),
+          supabase.from("albums").select("id", { count: "exact", head: true })
+            .eq("cover_url", url).neq("id", album.id),
+        ]);
+        if (imageRefs.error || coverRefs.error) {
+          throw new Error("Không kiểm tra được liên kết file: " + (imageRefs.error?.message || coverRefs.error?.message));
+        }
+        if ((imageRefs.count || 0) > 0 || (coverRefs.count || 0) > 0) {
+          if (path.startsWith(albumFolder + "/")) {
+            throw new Error("Có ảnh trong thư mục album đang được nơi khác dùng. Đã dừng để tránh mất ảnh.");
+          }
+          preservedSharedFiles++;
+        } else {
+          removable.push(path);
+        }
+      }
+
+      const typed = window.prompt(
+        `XÓA VĨNH VIỄN album "${album.title}"?\n` +
+        `Bao gồm ${imageRows.length} ảnh (kể cả Thùng rác) và ${removable.length} file Storage.\n` +
+        "KHÔNG THỂ KHÔI PHỤC. Hãy bảo đảm đã sao lưu ảnh.\n" +
+        "Gõ XOA để xác nhận:"
+      );
+      if (typed !== "XOA") return;
+
+      // Dọn file trước; DB vẫn còn để có thể kiểm tra khi gặp lỗi một phần.
+      // Storage và PostgreSQL KHÔNG chung transaction; lỗi sẽ được báo minh bạch.
+      for (let i = 0; i < removable.length; i += 100) {
+        const batch = removable.slice(i, i + 100);
+        const { error: storageError } = await bucket.remove(batch);
+        if (storageError) throw new Error("Xóa file Storage thất bại: " + storageError.message);
+        filesRemoved += batch.length;
+      }
+
+      const { error: imagesDeleteError } = await supabase.from("album_images")
+        .delete().eq("album_id", album.id);
+      if (imagesDeleteError) throw new Error("Không xóa được bản ghi ảnh: " + imagesDeleteError.message);
+      const { count: remaining, error: countError } = await supabase.from("album_images")
+        .select("id", { count: "exact", head: true }).eq("album_id", album.id);
+      if (countError || remaining !== 0) {
+        throw new Error("Chưa xác nhận xóa hết bản ghi ảnh: " + (countError?.message || `${remaining} bản ghi còn lại`));
+      }
+      rowsRemoved = true;
+
+      const { data: deleted, error: albumDeleteError } = await supabase.from("albums")
+        .delete().eq("id", album.id).select("id");
+      if (albumDeleteError || deleted?.length !== 1) {
+        throw new Error("Không xác nhận được việc xóa album: " + (albumDeleteError?.message || "Không có bản ghi trả về"));
+      }
+      albumRemoved = true;
+      if (editingId === album.id) { setEditingId(null); setForm(emptyForm); }
+      await loadAlbums();
+      setDeleteNotice(`Đã xóa album "${album.title}" và ${filesRemoved} file Storage. ` +
+        (preservedSharedFiles ? `Giữ lại ${preservedSharedFiles} file còn được nơi khác sử dụng.` : ""));
+    } catch (deleteError) {
+      await loadAlbums();
+      setError(`Xóa album chưa hoàn tất. ${filesRemoved} file Storage đã được yêu cầu xóa; ` +
+        `bản ghi ảnh: ${rowsRemoved ? "đã xóa" : "chưa xác nhận"}; album: ${albumRemoved ? "đã xóa" : "chưa xóa"}. ` +
+        `${deleteError.message} KHÔNG thử khôi phục ảnh đã xóa; hãy kiểm tra Supabase trước khi thao tác tiếp.`);
+    } finally {
+      deleteLock.current = false;
+      setDeletingId(null);
+    }
   }
 
   const fieldStyle = {
@@ -262,8 +414,9 @@ async function handleUploadImage(e) {
         </h2>
 
         {error && (
-          <p style={{ color: "#d33" }}>{error}</p>
+          <p role="alert" style={{ color: "#d33" }}>{error}</p>
         )}
+        {deleteNotice && <p role="status" style={{ color: "#286f52" }}>{deleteNotice}</p>}
 
         <form onSubmit={handleSubmit}>
           <div style={{ display: "grid", gap: "16px" }}>
@@ -386,7 +539,7 @@ async function handleUploadImage(e) {
             </label>
 
             <div style={{ display: "flex", gap: "10px" }}>
-              <button type="submit" disabled={saving}>
+              <button type="submit" disabled={saving || deletingId !== null}>
                 {saving
                   ? "Đang lưu..."
                   : editingId
@@ -518,7 +671,7 @@ async function handleUploadImage(e) {
   </button>
 
   <button onClick={() => handleDelete(album)}>
-    Xóa album (tạm khóa)
+    Xóa album
   </button>
 </div>
               </div>
