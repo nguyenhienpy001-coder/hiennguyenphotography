@@ -6,8 +6,8 @@ import "./PortfolioVutokaV13.css";
 import "./PortfolioHeroV110.css"; // Hero-only styling, no Admin changes
 
 // HN Photography — Vu Toka inspired portfolio, V1.
-// This component only reads from existing tables: albums and album_images.
-// No schema changes, new packages, routes or Admin changes are required.
+// Public portfolio reads albums, album_images and hero_banners.
+// Standard does not display services or album prices.
 
 const CONTACT = {
   phone: "0972708097", // Retained from the original Portfolio.jsx
@@ -46,20 +46,6 @@ function categoryLabel(value) {
   return String(value).trim();
 }
 
-function displayPrice(album) {
-  // Gia tung album. Khong suy dien tu ten album, danh muc, hay goi dich vu.
-  const raw = album?.price_vnd ?? album?.display_price ?? album?.price ?? null;
-  if (raw == null || String(raw).trim() === "") return "Liên hệ báo giá";
-
-  const rawText = String(raw).trim();
-  const number = /^\d+(?:\.\d+)?$/.test(rawText) ? Number(rawText) : NaN;
-  if (Number.isFinite(number) && number >= 0) {
-    return `${album?.price_from ? "Giá từ: " : "Giá: "}${new Intl.NumberFormat("vi-VN").format(number)}đ`;
-  }
-  // Ho tro gia co dinh dang chuoi tu cac ban website cu, neu co.
-  return `Giá: ${rawText}`;
-}
-
 // HN-VUTOKA-V15B: giai ma anh async, giu nguyen URL goc va lazy loading.
 function AlbumCard({ album, onOpen, index }) {
   return (
@@ -82,7 +68,6 @@ function AlbumCard({ album, onOpen, index }) {
         <div className="hnv-card-copy">
           <span className="hnv-card-category">{album.category_name}</span>
           <h3>{album.title}</h3>
-          <p className="hnv-card-price">{displayPrice(album)}</p>
         </div>
         <span className="hnv-card-index">{String(index + 1).padStart(2, "0")}</span>
       </div>

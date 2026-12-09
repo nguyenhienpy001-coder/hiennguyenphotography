@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Routes, Route, Navigate, Link } from "react-router-dom";
-import { Images, Tags, ExternalLink, LogOut } from "lucide-react";
+import { Images, ExternalLink, LogOut } from "lucide-react";
 import Auth from "./Auth";
 import Albums from "./Albums";
 import Portfolio from "./PortfolioVutoka";
-import Services from "./Services";
 import HeroBannerManager from "./HeroBannerManager";
 import { siteBrand } from "./lib/siteBrand";
 import { supabase } from "./lib/supabase";
@@ -19,7 +18,6 @@ const ui = {
 function AdminApp() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [servicesExpanded, setServicesExpanded] = useState(false);
   const [heroExpanded, setHeroExpanded] = useState(false);
 
   useEffect(() => {
@@ -65,7 +63,7 @@ function AdminApp() {
         </div>
       </header>
       <main style={{ maxWidth: 1200, margin: "0 auto", padding: "28px 5%" }}>
-        {/* Albums vẫn hiển thị; Services chỉ được mount khi người dùng mở mục. */}
+        {/* Standard: quản lý Album và Hero Banner, không có module Dịch vụ. */}
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 20 }}>
           <div style={{ ...ui.button, background: "#282722", borderColor: "#282722", color: "#fff", cursor: "default" }}>
             <Images size={18} /> Albums & Images
@@ -75,30 +73,10 @@ function AdminApp() {
             style={{ ...ui.button, gap: 10 }}>
             Hero Banner <span aria-hidden="true">{heroExpanded ? "▴" : "▾"}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setServicesExpanded((value) => !value)}
-            aria-expanded={servicesExpanded}
-            aria-controls="hn-admin-services-panel"
-            style={{ ...ui.button, gap: 12 }}
-          >
-            <Tags size={18} />
-            Dịch vụ trong gói chụp
-            <span aria-hidden="true" style={{ marginLeft: 5 }}>{servicesExpanded ? "▴" : "▾"}</span>
-          </button>
         </div>
         {heroExpanded && (
           <section id="hn-admin-hero-panel" aria-label="Quản lý Hero Banner" style={{ marginBottom: 28 }}>
             <HeroBannerManager />
-          </section>
-        )}
-        {servicesExpanded && (
-          <section
-            id="hn-admin-services-panel"
-            aria-label="Quản lý dịch vụ trong gói chụp"
-            style={{ marginBottom: 28 }}
-          >
-            <Services />
           </section>
         )}
         <Albums />
