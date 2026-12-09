@@ -10,10 +10,13 @@ import "./PortfolioHeroV110.css"; // Hero-only styling, no Admin changes
 // Standard does not display services or album prices.
 
 const CONTACT = {
-  phone: "0972708097", // Retained from the original Portfolio.jsx
+  phone: "0972708097",
   zalo: "https://zalo.me/0972708097",
   facebook: "https://www.facebook.com/hien.nguyenngoc.37266136/",
+  messenger: "https://m.me/hien.nguyenngoc.37266136",
 };
+
+const STUDIO_NAME = "HIEN NGUYEN PHOTOGRAPHY";
 
 const DEFAULT_CATEGORIES = [
   "Beauty",
@@ -47,33 +50,118 @@ function categoryLabel(value) {
 }
 
 // HN-VUTOKA-V15B: giai ma anh async, giu nguyen URL goc va lazy loading.
+
+async function contactAboutAlbum(album) {
+  const albumUrl = new URL(window.location.href);
+  albumUrl.search = "";
+  albumUrl.hash = "";
+  albumUrl.searchParams.set("album", album.id);
+
+  const message = [
+    `Xin chào ${STUDIO_NAME}!`,
+    "",
+    `Mình đang quan tâm đến bộ ảnh "${album.title}".`,
+    "Nhờ studio tư vấn dịch vụ, lịch chụp và báo giá giúp mình nhé.",
+    "",
+    `Album tham khảo: ${albumUrl.toString()}`,
+  ].join("\n");
+
+  // Mở Messenger ngay khi khách nhấn nút.
+  window.open(CONTACT.messenger, "_blank", "noopener,noreferrer");
+
+  try {
+    await navigator.clipboard.writeText(message);
+    window.alert(
+      "Đã sao chép nội dung tư vấn!\n\n" +
+      "Chuyển sang Messenger, nhấn Ctrl + V rồi GỬI."
+    );
+  } catch (error) {
+    console.error("Không sao chép được:", error);
+    window.prompt(
+      "Hãy sao chép nội dung bên dưới rồi dán vào Messenger:",
+      message
+    );
+  }
+}
+
+
 function AlbumCard({ album, onOpen, index }) {
   return (
-    <button
-      type="button"
-      className="hnv-card"
-      onClick={() => onOpen(album)}
-      aria-label={`Mở album ${album.title}`}
-    >
-      <div className="hnv-card-photo">
-        {album.cover_url ? (
-          <img src={album.cover_url} alt={album.title || "Ảnh portfolio"} loading="lazy" decoding="async" />
-        ) : (
-          <div className="hnv-card-empty">HIEN NGUYEN<br />PHOTOGRAPHY</div>
-        )}
-        {album.is_featured && <span className="hnv-hot">HOT</span>}
-        <span className="hnv-card-overlay">XEM BỘ ẢNH <span aria-hidden="true">↗</span></span>
-      </div>
-      <div className="hnv-card-info">
-        <div className="hnv-card-copy">
-          <span className="hnv-card-category">{album.category_name}</span>
-          <h3>{album.title}</h3>
+    <div className="hnv-card-wrapper" style={{ minWidth: 0 }}>
+      <button
+        type="button"
+        className="hnv-card"
+        style={{ width: "100%" }}
+        onClick={() => onOpen(album)}
+        aria-label={`Mở album ${album.title}`}
+      >
+        <div className="hnv-card-photo">
+          {album.cover_url ? (
+            <img
+              src={album.cover_url}
+              alt={album.title || "Ảnh portfolio"}
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <div className="hnv-card-empty">
+              HIEN NGUYEN<br />PHOTOGRAPHY
+            </div>
+          )}
+          {album.is_featured && <span className="hnv-hot">HOT</span>}
+          <span className="hnv-card-overlay">
+            XEM BỘ ẢNH <span aria-hidden="true">↗</span>
+          </span>
         </div>
-        <span className="hnv-card-index">{String(index + 1).padStart(2, "0")}</span>
-      </div>
-    </button>
+
+        <div className="hnv-card-info">
+          <div className="hnv-card-copy">
+            <span className="hnv-card-category">{album.category_name}</span>
+            <h3>{album.title}</h3>
+          </div>
+          <span className="hnv-card-index">
+            {String(index + 1).padStart(2, "0")}
+          </span>
+        </div>
+      </button>
+
+      <a
+        href={CONTACT.messenger}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(event) => {
+          const isMobile =
+            /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+            (navigator.maxTouchPoints > 1 &&
+              window.matchMedia("(max-width: 767px)").matches);
+
+          if (isMobile) return;
+
+          event.preventDefault();
+          contactAboutAlbum(album);
+        }}
+        aria-label={`Liên hệ và đặt lịch qua Messenger cho album ${album.title}`}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 8,
+          marginTop: 10,
+          padding: "9px 12px",
+          border: "1px solid #806d55",
+          color: "#e0c49d",
+          borderRadius: 2,
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: ".08em",
+          textDecoration: "none",
+        }}
+      >
+        LIÊN HỆ & ĐẶT LỊCH <span aria-hidden="true">↗</span>
+      </a>
+    </div>
   );
 }
+
 
 export default function Portfolio() {
   const [albums, setAlbums] = useState([]);
@@ -85,6 +173,7 @@ export default function Portfolio() {
   const [page, setPage] = useState(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedAlbum, setSelectedAlbum] = useState(null);
+  const deepLinkHandledRef = useRef(false);
   const [albumImages, setAlbumImages] = useState([]);
   const [imagesLoading, setImagesLoading] = useState(false);
   const [imageError, setImageError] = useState("");
@@ -201,6 +290,25 @@ export default function Portfolio() {
     setImageError("");
     setImagesLoading(false);
   }
+
+useEffect(() => {
+  if (loading || deepLinkHandledRef.current) return;
+
+  deepLinkHandledRef.current = true;
+
+  const params = new URLSearchParams(window.location.search);
+  const albumId = params.get("album");
+
+  if (!albumId) return;
+
+  const targetAlbum = albums.find(
+    (album) => String(album.id) === albumId
+  );
+
+  if (targetAlbum) {
+    openAlbum(targetAlbum);
+  }
+}, [loading, albums]);
 
   function previousImage() {
     if (!albumImages.length) return;
