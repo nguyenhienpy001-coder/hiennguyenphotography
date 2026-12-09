@@ -4,6 +4,7 @@ import "./PortfolioVutoka.css";
 import "./PortfolioVutokaV15.css"; // HN-VUTOKA-V15A
 import "./PortfolioVutokaV13.css";
 import "./PortfolioHeroV110.css"; // Hero-only styling, no Admin changes
+import "./PortfolioOptimizationV110.css";
 
 // HN Photography — Vu Toka inspired portfolio, V1.
 // Public portfolio reads albums, album_images and hero_banners.
@@ -126,6 +127,7 @@ function AlbumCard({ album, onOpen, index }) {
       </button>
 
       <a
+className="hnv-card-booking"
         href={CONTACT.messenger}
         target="_blank"
         rel="noopener noreferrer"
@@ -406,7 +408,7 @@ useEffect(() => {
             className="hnv-hero-artwork"
             src={heroBanner.desktop_url || "/hero-banner.webp"}
             alt="Người mẫu Việt phục đỏ trong ảnh banner HIEN NGUYEN PHOTOGRAPHY"
-            fetchPriority="high"
+            loading="eager"
           />
         </picture>
         <div className="hnv-hero-mobile-copy">

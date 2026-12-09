@@ -1,0 +1,121 @@
+﻿/* HN PHOTOGRAPHY - PORTFOLIO OPTIMIZATION V1.10 */
+
+/* Top Trending Desktop */
+@media (min-width: 801px) {
+  .hnv-site .hnv-trending-grid--1 {
+    grid-template-columns: minmax(0, 440px);
+  }
+
+  .hnv-site .hnv-trending-grid--2 {
+    grid-template-columns: repeat(2, minmax(0, 440px));
+  }
+
+  .hnv-site .hnv-trending {
+    max-width: 1540px;
+  }
+}
+
+/* Top Trending Mobile */
+@media (max-width: 640px) {
+  .hnv-site .hnv-trending-grid > .hnv-card {
+    flex: 0 0 94%;
+    width: 94%;
+    max-width: 94%;
+  }
+
+  .hnv-site .hnv-trending-grid--1 > .hnv-card {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* Album Portfolio Mobile */
+@media (max-width: 520px) {
+  .hnv-site .hnv-works {
+    padding-left: 3%;
+    padding-right: 3%;
+  }
+
+  .hnv-site .hnv-works .hnv-grid {
+    gap: 22px 8px;
+  }
+}
+
+/* Booking button Mobile */
+@media (max-width: 640px) {
+  .hnv-site .hnv-card-booking {
+    padding: 7px 9px !important;
+    font-size: 9px !important;
+    letter-spacing: .02em !important;
+    gap: 4px !important;
+    margin-top: 7px !important;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+}
+/* V1.10 FIX — Top Trending Mobile Swipe */
+@media (max-width: 640px) {
+  .hnv-site .hnv-trending-grid,
+  .hnv-site .hnv-trending-grid--1,
+  .hnv-site .hnv-trending-grid--2,
+  .hnv-site .hnv-trending-grid--3 {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    grid-template-columns: none !important;
+    justify-content: flex-start !important;
+
+    gap: 14px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 12px;
+  }
+
+  .hnv-site .hnv-trending-grid > .hnv-card {
+    flex: 0 0 94% !important;
+    width: 94% !important;
+    min-width: 94% !important;
+    max-width: 94% !important;
+
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .hnv-site .hnv-trending-grid--1 > .hnv-card {
+    flex-basis: 100% !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .hnv-site .hnv-trending-grid::-webkit-scrollbar {
+    display: none;
+  }
+}
+/* V1.10 - Fix actual Top Trending card wrapper */
+@media (max-width: 640px) {
+  .hnv-site .hnv-trending-grid > .hnv-card-wrapper {
+    flex: 0 0 94%;
+    width: 94%;
+    min-width: 94% !important;
+    max-width: 94%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .hnv-site .hnv-trending-grid--1 > .hnv-card-wrapper {
+    flex-basis: 100%;
+    width: 100%;
+    min-width: 100% !important;
+    max-width: 100%;
+  }
+
+  .hnv-site .hnv-trending-grid > .hnv-card-wrapper > .hnv-card {
+    width: 100%;
+  }
+}
