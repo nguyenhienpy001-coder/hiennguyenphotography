@@ -92,6 +92,7 @@ function AlbumCard({ album, onOpen, index }) {
 
 export default function Portfolio() {
   const [albums, setAlbums] = useState([]);
+  const [heroBanner, setHeroBanner] = useState({ desktop_url: "", mobile_url: "" });
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [category, setCategory] = useState("Tất cả");
@@ -134,6 +135,20 @@ export default function Portfolio() {
       }
     }
     loadAlbums();
+    return () => { active = false; };
+  }, []);
+
+  // Public banner from Supabase; built-in artwork remains the fail-safe fallback.
+  useEffect(() => {
+    let active = true;
+    supabase.from("hero_banners").select("desktop_url,mobile_url")
+      .eq("id", "main").maybeSingle()
+      .then(({ data, error }) => {
+        if (error) { console.warn("Hero banner fallback:", error.message); return; }
+        if (active && data) setHeroBanner({
+          desktop_url: data.desktop_url || "", mobile_url: data.mobile_url || ""
+        });
+      }).catch(err => console.warn("Hero banner fallback:", err));
     return () => { active = false; };
   }, []);
 
@@ -293,10 +308,10 @@ export default function Portfolio() {
       <section className="hnv-hero hnv-hero--artwork" aria-label="Giới thiệu HIEN NGUYEN PHOTOGRAPHY">
         {/* Desktop art unchanged. Mobile uses a pixel-preserving crop of the EXACT desktop artwork, not AI regeneration. */}
         <picture className="hnv-hero-artwork-picture">
-          <source media="(max-width: 767px)" srcSet="/hero-banner-mobile.webp" type="image/webp" />
+          <source media="(max-width: 767px)" srcSet={heroBanner.mobile_url || "/hero-banner-mobile.webp"} type="image/webp" />
           <img
             className="hnv-hero-artwork"
-            src="/hero-banner.webp"
+            src={heroBanner.desktop_url || "/hero-banner.webp"}
             alt="Người mẫu Việt phục đỏ trong ảnh banner HIEN NGUYEN PHOTOGRAPHY"
             fetchPriority="high"
           />

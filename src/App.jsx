@@ -5,6 +5,7 @@ import Auth from "./Auth";
 import Albums from "./Albums";
 import Portfolio from "./PortfolioVutoka";
 import Services from "./Services";
+import HeroBannerManager from "./HeroBannerManager";
 import { siteBrand } from "./lib/siteBrand";
 import { supabase } from "./lib/supabase";
 import "./PortfolioVutoka.css";
@@ -19,6 +20,7 @@ function AdminApp() {
   const [user, setUser] = useState(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [servicesExpanded, setServicesExpanded] = useState(false);
+  const [heroExpanded, setHeroExpanded] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -68,6 +70,11 @@ function AdminApp() {
           <div style={{ ...ui.button, background: "#282722", borderColor: "#282722", color: "#fff", cursor: "default" }}>
             <Images size={18} /> Albums & Images
           </div>
+          <button type="button" onClick={() => setHeroExpanded(v => !v)}
+            aria-expanded={heroExpanded} aria-controls="hn-admin-hero-panel"
+            style={{ ...ui.button, gap: 10 }}>
+            Hero Banner <span aria-hidden="true">{heroExpanded ? "▴" : "▾"}</span>
+          </button>
           <button
             type="button"
             onClick={() => setServicesExpanded((value) => !value)}
@@ -80,6 +87,11 @@ function AdminApp() {
             <span aria-hidden="true" style={{ marginLeft: 5 }}>{servicesExpanded ? "▴" : "▾"}</span>
           </button>
         </div>
+        {heroExpanded && (
+          <section id="hn-admin-hero-panel" aria-label="Quản lý Hero Banner" style={{ marginBottom: 28 }}>
+            <HeroBannerManager />
+          </section>
+        )}
         {servicesExpanded && (
           <section
             id="hn-admin-services-panel"
